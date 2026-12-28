@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Almoxarifado de Manutenção — PC &amp; Mobile QR</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #fff !important; color: #0f172a !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+    <!-- Banner de Cookies -->
+    <div id="cookie-banner" class="no-print fixed bottom-4 left-4 right-4 z-50 max-w-2xl mx-auto bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs text-slate-300">
+            Usamos cookies e armazenamento local para salvar preferências, saldo do turno e fila offline de requisições.
+        </p>
+        <button type="button" onclick="app.acceptCookies()" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">
+            OK
+        </button>
+    </div>
+
+    <!-- Cabeçalho -->
+    <header class="no-print sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+                    <i data-lucide="package-check" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base font-extrabold tracking-tight">Almoxarifado de Manutenção</h1>
+                    <p id="sync-status-label" class="text-[11px] text-slate-400">Modo local (configure Webhook/Apps Script para sincronizar)</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button type="button" id="btn-mode-toggle" onclick="app.toggleDeviceMode()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 hover:bg-slate-800 transition">
+                    <i data-lucide="monitor-smartphone" class="w-4 h-4 text-emerald-400"></i>
+                    <span id="mode-toggle-label">Modo: PC</span>
+                </button>
+                <button type="button" onclick="app.openMobileScannerModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 hover:bg-slate-800 transition">
+                    <i data-lucide="qr-code" class="w-4 h-4 text-amber-400"></i>
+                    <span class="hidden sm:inline">Ler QR</span>
+                </button>
+                <button type="button" onclick="app.openSyncModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 hover:bg-slate-800 transition">
+                    <i data-lucide="cloud-cog" class="w-4 h-4 text-sky-400"></i>
+                    <span class="hidden sm:inline">Sincronizar</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+        <!-- Painel dedicado para Celular (Solicitações via QR Code) -->
+        <section id="sec-mobile-requester" class="hidden rounded-2xl border border-amber-500/40 bg-slate-900/90 p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <span class="text-[11px] font-mono uppercase text-amber-400">Modo Celular • Solicitação Noturna</span>
+                    <h2 class="text-base font-extrabold">Solicitar Material via QR Code</h2>
+                    <p class="text-xs text-slate-400">A requisição vai para a Caixa de Entrada do PC (e fica salva offline se cair o Wi-Fi).</p>
+                </div>
+                <button type="button" onclick="app.openMobileScannerModal()" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 shrink-0">
+                    Ler QR
+                </button>
+            </div>
+            <form onsubmit="app.handleMobileDirectSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-400 mb-1">Código ou Link do QR Code *</label>
+                    <input id="mob-code-input" type="text" list="qr-items-datalist" required oninput="app.syncMobilePreview()" placeholder="Ex.: 035941 ou cole o link do QR" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm">
+                    <p id="mob-item-preview" class="text-[11px] text-amber-300 mt-1">Aguardando leitura ou código...</p>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-400 mb-1">Quantidade *</label>
+                    <input id="mob-qty-input" type="number" step="any" min="0.01" required value="1" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-400 mb-1">Local de uso *</label>
+                    <input id="mob-local-input" type="text" required list="qr-local-suggestions" placeholder="Ex.: Bloco A - Casa de Máquinas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-400 mb-1">Quem pegou *</label>
+                    <input id="mob-who-input" type="text" required placeholder="Nome do funcionário" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                </div>
+                <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button type="button" onclick="app.setDeviceMode('pc')" class="px-3.5 py-2 rounded-xl font-bold bg-slate-800 text-slate-300 hover:bg-slate-700">Ver Painel PC (Almoxarifado)</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl font-bold bg-amber-500 hover:bg-amber-400 text-slate-950">Enviar Solicitação para o PC</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Abas vinculadas (PC) -->
+        <nav id="pc-nav-tabs" class="no-print flex flex-wrap gap-2" aria-label="Abas principais">
+            <button type="button" data-tab="estoque" onclick="app.switchTab('estoque')" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 hover:bg-slate-700">Controle de Estoque</button>
+            <button type="button" data-tab="saidas" onclick="app.switchTab('saidas')" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 hover:bg-slate-700">
+                Requisições de Saída <span id="pending-badge" class="ml-1 px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono">0</span>
+            </button>
+            <button type="button" data-tab="alertas" onclick="app.switchTab('alertas')" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-200 hover:bg-slate-700">Alertas &amp; Ranking</button>
+        </nav>
+
+        <!-- ABA 1: CONTROLE DE ESTOQUE -->
+        <section id="sec-estoque" class="space-y-5">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+                    <p class="text-[11px] font-mono text-slate-400 uppercase">Itens cadastrados</p>
+                    <p id="kpi-items" class="text-2xl font-extrabold mt-1">0</p>
+                </div>
+                <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+                    <p class="text-[11px] font-mono text-slate-400 uppercase">Em alerta</p>
+                    <p id="kpi-alerts" class="text-2xl font-extrabold text-amber-400 mt-1">0</p>
+                </div>
+                <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+                    <p class="text-[11px] font-mono text-slate-400 uppercase">Pendentes QR</p>
+                    <p id="kpi-pending" class="text-2xl font-extrabold text-sky-400 mt-1">0</p>
+                </div>
+                <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+                    <p class="text-[11px] font-mono text-slate-400 uppercase">Valor estimado</p>
+                    <p id="kpi-value" class="text-2xl font-extrabold text-emerald-400 mt-1">R$ 0</p>
+                </div>
+            </div>
+
+            <!-- Cadastro de NF com alerta de duplicidade -->
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-extrabold">Cadastro de Nota Fiscal (NF) — Inclusão e Atualização</h2>
+                        <p class="text-xs text-slate-400">Ao digitar código ou descrição, mostramos itens parecidos para evitar duplicidade.</p>
+                    </div>
+                    <button type="button" onclick="app.openNewItemModal()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700">+ Novo item avulso</button>
+                </div>
+
+                <form onsubmit="app.handleNfSubmit(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs">
+                    <div>
+                        <label class="block text-slate-400 font-bold mb-1">Nº NF</label>
+                        <input id="nf-number" type="text" placeholder="001245" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-slate-400 font-bold mb-1">Código *</label>
+                        <input id="nf-code" type="text" required oninput="app.renderSimilarNfItems()" placeholder="Ex.: 035941" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block text-slate-400 font-bold mb-1">Descrição do item *</label>
+                        <input id="nf-name" type="text" required oninput="app.renderSimilarNfItems()" placeholder="Ex.: Controlador Full Gauge TC900" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-bold mb-1">Grupo</label>
+                        <input id="nf-group" type="text" value="GERAL" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-bold mb-1">Local</label>
+                        <input id="nf-location" type="text" value="A1" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-bold mb-1">Unidade</label>
+                        <input id="nf-unit" type="text" value="UN" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-bold mb-1">Qtde entrada *</label>
+                        <input id="nf-qty" type="number" step="any" min="0.01" required value="1" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 font-bold mb-1">Valor unit. (R$)</label>
+                        <input id="nf-cost" type="number" step="0.01" min="0" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" class="w-full px-4 py-2 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950">Lançar NF</button>
+                    </div>
+                </form>
+
+                <div id="nf-similar-box" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                    <p class="text-[11px] font-bold text-amber-300">Itens parecidos já cadastrados (evite duplicidade):</p>
+                    <div id="nf-similar-list" class="flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+
+            <!-- Busca e tabela -->
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+                <div class="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <input id="search-input" type="search" oninput="app.renderStockTable()" placeholder="Buscar por código, nome, grupo ou local..." class="w-full sm:w-96 px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs">
+                    <button type="button" onclick="app.pullRemoteRequests(true)" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700">Atualizar fila QR</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-slate-400 font-mono uppercase">
+                                <th class="py-3 px-4">Código</th>
+                                <th class="py-3 px-4">Produto</th>
+                                <th class="py-3 px-4">Local</th>
+                                <th class="py-3 px-4">Saldo</th>
+                                <th class="py-3 px-4 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stock-tbody" class="divide-y divide-slate-800/70"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA 2: REQUISIÇÕES DE SAÍDA & CAIXA DE ENTRADA QR -->
+        <section id="sec-saidas" class="hidden space-y-5">
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-extrabold">Caixa de Entrada de Requisições (Celular / QR Code)</h2>
+                        <p class="text-xs text-slate-400">Pedidos enviados pelos celulares no turno noturno aguardando conferência no PC.</p>
+                    </div>
+                    <button type="button" onclick="app.pullRemoteRequests(true)" class="px-3 py-2 rounded-xl text-xs font-bold bg-sky-500/20 text-sky-300 hover:bg-sky-500/30">Buscar agora</button>
+                </div>
+                <div id="pending-requests-list" class="space-y-2"></div>
+            </div>
+
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+                <div class="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-extrabold">Histórico de Saídas Efetivadas</h3>
+                    <button type="button" onclick="app.saveSaidasPdf()" class="no-print px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700">Salvar PDF</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-slate-400 font-mono uppercase">
+                                <th class="py-3 px-4">Data/Hora</th>
+                                <th class="py-3 px-4">Código</th>
+                                <th class="py-3 px-4">Item</th>
+                                <th class="py-3 px-4">Qtde</th>
+                                <th class="py-3 px-4">Local / Quem</th>
+                                <th class="py-3 px-4 text-right">Estorno</th>
+                            </tr>
+                        </thead>
+                        <tbody id="exits-tbody" class="divide-y divide-slate-800/70"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA 3: ALERTAS, LISTA DE COMPRAS & RANKING -->
+        <section id="sec-alertas" class="hidden space-y-5">
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-extrabold">Itens em Alerta de Reposição (Lista de Compras)</h2>
+                        <p class="text-xs text-slate-400">Saldo menor ou igual ao estoque mínimo.</p>
+                    </div>
+                    <div class="no-print flex gap-2">
+                        <button type="button" onclick="app.copyShoppingList()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700">Copiar Lista</button>
+                        <button type="button" onclick="app.saveShoppingPdf()" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar PDF</button>
+                    </div>
+                </div>
+                <div id="alerts-list" class="divide-y divide-slate-800 text-xs"></div>
+            </div>
+
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm font-extrabold">Ranking de Produtos com Mais Saídas</h2>
+                    <button type="button" onclick="app.saveRankingPdf()" class="no-print px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700">Salvar PDF</button>
+                </div>
+                <div id="ranking-list" class="divide-y divide-slate-800 text-xs"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Datalists -->
+    <datalist id="qr-items-datalist"></datalist>
+    <datalist id="qr-local-suggestions">
+        <option value="Bloco A - Casa de Máquinas"></option>
+        <option value="Refrigeração / Câmaras"></option>
+        <option value="Elétrica / Quadros"></option>
+        <option value="Hidráulica / Bombas"></option>
+    </datalist>
+
+    <!-- Modal: Solicitação rápida por QR -->
+    <div id="modal-qr-request" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <p id="qr-req-code-label" class="text-[11px] font-mono text-amber-400 uppercase">CÓDIGO</p>
+                    <h3 id="qr-req-name-label" class="text-base font-extrabold">Item</h3>
+                    <p id="qr-req-saldo-label" class="text-xs text-slate-400">Saldo atual</p>
+                </div>
+                <button type="button" onclick="app.closeQrRequestModal()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="app.handleQrRequestSubmit(event)" class="space-y-3 text-xs">
+                <input id="qr-req-code" type="hidden">
+                <div>
+                    <label class="block font-bold text-slate-400 mb-1">Quantidade *</label>
+                    <input id="qr-req-qty" type="number" step="any" min="0.01" required value="1" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-400 mb-1">Local de uso *</label>
+                    <input id="qr-req-local" type="text" required list="qr-local-suggestions" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-400 mb-1">Quem pegou *</label>
+                    <input id="qr-req-who" type="text" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="app.closeQrRequestModal()" class="px-4 py-2 rounded-xl font-bold bg-slate-800">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl font-bold bg-amber-500 text-slate-950">Enviar Requisição</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Etiqueta QR compatível com o sistema anterior -->
+    <div id="modal-qr-label" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-center">
+            <div class="flex items-center justify-between text-left">
+                <div>
+                    <h3 class="text-sm font-extrabold">Etiqueta QR do Item</h3>
+                    <p class="text-[11px] text-slate-400" id="qr-label-title">CÓDIGO</p>
+                </div>
+                <button type="button" onclick="app.closeQrLabelModal()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="bg-white p-3 rounded-xl inline-block mx-auto">
+                <img id="qr-label-img" alt="QR Code do item" class="w-44 h-44 object-contain">
+            </div>
+            <p id="qr-label-url" class="text-[10px] font-mono text-slate-400 break-all"></p>
+            <div class="flex justify-center gap-2">
+                <button type="button" onclick="app.copyQrLink(app._labelCode || '')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700">Copiar Link</button>
+                <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Imprimir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Scanner QR (Câmera + Fallback manual) -->
+    <div id="modal-qr-scanner" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold">Ler QR Code do Item</h3>
+                <button type="button" onclick="app.closeMobileScannerModal()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <video id="qr-video" class="w-full aspect-video rounded-xl bg-black object-cover" autoplay playsinline muted></video>
+            <p id="qr-scanner-status" class="text-xs text-slate-400">Aponte a câmera para o QR ou digite o código/URL abaixo.</p>
+            <div class="flex gap-2">
+                <input id="qr-manual-input" type="text" list="qr-items-datalist" placeholder="Código (ex.: 035941) ou URL" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-mono">
+                <button type="button" onclick="app.submitManualQr()" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Abrir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Sincronização (Webhook / Apps Script) -->
+    <div id="modal-sync" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold">Sincronização entre Celular e PC</h3>
+                <button type="button" onclick="app.closeSyncModal()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="app.saveSyncConfig(event)" class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-400 mb-1">URL do Webhook / Google Apps Script Web App</label>
+                    <input id="sync-webhook-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="app.closeSyncModal()" class="px-4 py-2 rounded-xl font-bold bg-slate-800">Fechar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl font-bold bg-sky-500 text-slate-950">Salvar e Sincronizar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Novo item avulso -->
+    <div id="modal-new-item" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold">Novo Item no Estoque</h3>
+                <button type="button" onclick="app.closeNewItemModal()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="app.handleNewItemSubmit(event)" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="new-code" type="text" required placeholder="Código *" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    <input id="new-unit" type="text" value="UN" placeholder="Unidade" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                </div>
+                <input id="new-name" type="text" required placeholder="Descrição *" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700">
+                <div class="grid grid-cols-3 gap-2">
+                    <input id="new-group" type="text" value="GERAL" placeholder="Grupo" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700">
+                    <input id="new-location" type="text" value="A1" placeholder="Local" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    <input id="new-min" type="number" min="0" value="5" placeholder="Mínimo" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="new-qty" type="number" step="any" min="0" value="0" placeholder="Saldo inicial" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                    <input id="new-cost" type="number" step="0.01" min="0" value="0" placeholder="Custo unit." class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 font-mono">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="app.closeNewItemModal()" class="px-4 py-2 rounded-xl font-bold bg-slate-800">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl font-bold bg-emerald-500 text-slate-950">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="no-print hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl text-xs font-bold shadow-2xl border bg-slate-900 border-slate-700 text-slate-100"></div>
+
+    <script>
+        const STORAGE_KEY = 'mro_almox_v2_data';
+        const SYNC_KEY = 'mro_almox_v2_sync';
+        const COOKIE_PREFIX = 'mro_v2_';
+
+        // Catálogo inicial embutido a partir do seu almoxarifado_manutencao_v3.json
+        const SEED_ITEMS = [
+            { id: 'nf_1798464798628_0', code: '145785', name: 'CABIDE DUPLO DE INOX', group: 'GERAL', unit: 'UN', qty: 30, min: 3, cost: 14.5, location: '1153' },
+            { id: 'nf_1797865353161_0_ivu', code: '041143', name: 'COMPRESSOR 5HP 380V ELGIN', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 2, min: 3, cost: 6324, location: 'REF-O1' },
+            { id: 'nf_1797854381501_0_xah', code: '1312', name: 'DISJUNTOR DIN 3P 20A 400V', group: 'ELETRICA', unit: 'UN', qty: 3, min: 3, cost: 33.85, location: 'ELE-01' },
+            { id: 'item_1797447018109_wj28', code: '031816', unit: 'UN', name: 'ESTILETE AC PLAST/BORR 18M', group: 'GERAL', location: '-', qty: 10, min: 5, cost: 0 },
+            { id: 'item_1797439048079_xn10', code: '152065', unit: 'UN', name: 'COMPRESSOR 5HP MTZ64-9VI DANFOSS', group: 'REFRIGERAÇÃO', location: '-', qty: 1, min: 1, cost: 7500 },
+            { id: 'item_1797274544996_drg6', code: '6478', unit: 'UN', name: "PINCEL 2''", group: 'PINTURAS', location: 'TINTAS', qty: 150, min: 50, cost: 5.0229 },
+            { id: 'item_1797274476398_g1gi', code: '040396', unit: 'UN', name: 'ROLO LÃ 15CM', group: 'PINTURAS', location: 'TINTAS', qty: 10, min: 5, cost: 9.66 },
+            { id: 'item_1797274443782_kc8o', code: '10863', unit: 'UN', name: 'ESMALTE VERDE FOLHA 3L', group: 'PINTURAS', location: 'TINTAS', qty: 2, min: 5, cost: 115 },
+            { id: 'item_1797274399319_7vom', code: '109536', unit: 'UN', name: 'TINTA EPOXI AZULEJO ACET CORAL 3,6L', group: 'PINTURAS', location: 'TINTAS', qty: 12, min: 5, cost: 240.9 },
+            { id: 'item_1797274283302_jjdr', code: '032460', unit: 'UN', name: 'THINNER PU/POL 5L', group: 'PINTURAS', location: 'TINTAS', qty: 8, min: 5, cost: 179.2 },
+            { id: 'item_1797274242576_8936', code: '106112', unit: 'UN', name: 'CATALISADOR PU 061 900ML', group: 'PINTURAS', location: 'TINTAS', qty: 10, min: 5, cost: 92.4 },
+            { id: 'item_1797274207253_bkf3', code: '012089', unit: 'UN', name: 'TINTA AUTOMOTIVA PU BR GEADA', group: 'PINTURA', location: 'TINTAS', qty: 10, min: 5, cost: 179.9 },
+            { id: 'item_14895_1', code: '14895', name: 'FITA ADESIVA PVC 10X100MM BR', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 31, min: 10, cost: 3, location: 'REF-01' },
+            { id: 'item_150876_2', code: '150876', name: 'TUBO CAPILAR COBRE 0,60MM 3M', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 9, min: 3, cost: 10.71, location: 'REF-01' },
+            { id: 'item_150852_3', code: '150852', name: 'TUBO CAPILAR COBRE 0,50MM 3M', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 6, min: 3, cost: 10.44, location: 'REF-01' },
+            { id: 'item_150851_4', code: '150851', name: 'TUBO CAPILAR COBRE 0,042POL 3M', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 7, min: 3, cost: 7.38, location: 'REF-01' },
+            { id: 'item_035941_5', code: '035941', name: 'CONTROLADOR FULL GAUGE TEMP TC900', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 1, min: 3, cost: 198.9, location: 'REF-02' },
+            { id: 'item_150906_6', code: '150906', name: 'VALVULA SERV LAT 1/4POL 100MM SCHRADER', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 3, min: 5, cost: 2.6, location: 'REF-02' },
+            { id: 'item_034149_7', code: '034149', name: 'CONTROLADOR FULL GAUGE TEMP MT512', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 8, min: 3, cost: 136.154, location: 'REF-02' },
+            { id: 'item_13308_8', code: '13308', name: 'FITA ADESIVA PP 50MMX50M CZ SILVER TAPE', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 1, min: 4, cost: 33.5, location: 'REF-02' },
+            { id: 'item_149813_9', code: '149813', name: 'BOBINA/VALV ELET P/RKP12Q5VL REF 2217291', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 0, min: 2, cost: 219.964, location: 'REF-03' },
+            { id: 'item_033143_10', code: '033143', name: 'LIMPADOR HIGIENIZADOR BACTERICIDA AR', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 42, min: 6, cost: 20.97, location: 'REF-03' },
+            { id: 'item_019746_11', code: '019746', name: 'PASTA TERMICA ELETRONICA', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 8, min: 5, cost: 7.394, location: 'REF-03' },
+            { id: 'item_150881_12', code: '150881', name: 'FLUXO SOLDA FOSCOPER PRATA 80G', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 2, min: 3, cost: 7.85, location: 'REF-03' },
+            { id: 'item_043268_13', code: '043268', name: 'GAS REFRIG R32 CILIND 3KG', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 4, min: 2, cost: 88.2, location: 'GASES-01' },
+            { id: 'item_020297_14', code: '020297', name: 'GAS REFRIGERANTE 410A CILIND 11,34KG', group: 'REFRIGERAÇÃO', unit: 'KG', qty: 3, min: 2, cost: 45.01195, location: 'GASES-01' },
+            { id: 'item_151097_15', code: '151097', name: 'GAS REFRIGERANTE R22 BOTIJA 13,6KG', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 2, min: 2, cost: 844.56, location: 'GASES-01' },
+            { id: 'item_015993_16', code: '015993', name: 'GAS REFRIG R402B CILIND 11,8KG EOS', group: 'REFRIGERAÇÃO', unit: 'KG', qty: 2, min: 2, cost: 40.25984, location: 'GASES-01' },
+            { id: 'item_144159_17', code: '144159', name: 'GAS REFRIGERANTE 404A CILIND 1KG', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 10, min: 3, cost: 238, location: 'GASES-01' },
+            { id: 'item_150763_18', code: '150763', name: 'FILTRO SECADOR 5/8POL C/SILICA/RABICHO', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 3, min: 4, cost: 5.81, location: 'REF-04' },
+            { id: 'item_143778_19', code: '143778', name: 'CONTROLE REMOTO P/AR CONDIC DAIKIN', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 31, min: 6, cost: 66.88, location: 'REF-04' },
+            { id: 'item_6617_20', code: '6617', name: 'ROLAMENTO 6304 SKF', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 11, min: 4, cost: 34, location: 'ROL-01' },
+            { id: 'item_108539_21', code: '108539', name: 'ROLAMENTO 6202 2RS 15X31X11', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 8, min: 4, cost: 0, location: 'ROL-01' },
+            { id: 'item_6858_22', code: '6858', name: 'ROLAM ESF RIG CILIN 1C 15X42X13MM 6302', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 21, min: 5, cost: 13, location: 'ROL-01' },
+            { id: 'item_145843_23', code: '145843', name: 'ROLAMENTO 6303 PPK', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 16, min: 5, cost: 28, location: 'ROL-01' },
+            { id: 'item_108540_24', code: '108540', name: 'ROLAMENTO 6204 2RS 20X47X14 TIMKEN', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 4, min: 4, cost: 0, location: 'ROL-01' },
+            { id: 'item_5552_25', code: '5552', name: 'ROLAMENTO 6205 NKF', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 16, min: 5, cost: 35, location: 'ROL-01' },
+            { id: 'item_035695_26', code: '035695', name: 'ROLAMENTO 6203 GBR', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 11, min: 4, cost: 27, location: 'ROL-01' },
+            { id: 'item_108635_27', code: '108635', name: 'ROLAMENTO 6201', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 30, min: 8, cost: 8, location: 'ROL-01' },
+            { id: 'item_106276_28', code: '106276', name: 'CAPACITOR ELETROLIT 20/5UF 450V', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 26, min: 10, cost: 22.75, location: 'REF-06' },
+            { id: 'item_106277_29', code: '106277', name: 'CAPACITOR PARTIDA 2UF-5/+10PCT YMR45205', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 153, min: 12, cost: 32.28667, location: 'REF-06' },
+            { id: 'item_150880_30', code: '150880', name: 'VARETA SOLDA PRATA 2,5X500MM FOSCOPER', group: 'REFRIGERAÇÃO', unit: 'UN', qty: 6, min: 6, cost: 144.9, location: 'REF-09' },
+            { id: 'item_11183_31', code: '11183', name: 'PILHA ALCALINA 1UN AA 1,5V DURACELL', group: 'ELÉTRICA', unit: 'UN', qty: 91, min: 30, cost: 5.81364, location: 'ELE-01' },
+            { id: 'item_1993_32', code: '1993', name: 'PILHA ALCALINA 2UN AAA 1,5V DURACELL', group: 'ELÉTRICA', unit: 'UN', qty: 541, min: 50, cost: 2.595, location: 'ELE-01' },
+            { id: 'item_6177_33', code: '6177', name: 'BATERIA ALCALINA 9V 565AH 1,8X11,4X9,5CM', group: 'ELÉTRICA', unit: 'UN', qty: 172, min: 20, cost: 14.49, location: 'ELE-01' },
+            { id: 'item_035985_35', code: '035985', name: 'LAMPADA LED 12W E27 60X75X120MM 3000K', group: 'ELÉTRICA', unit: 'UN', qty: 102, min: 25, cost: 11.74, location: 'ILU-01' },
+            { id: 'item_032267_36', code: '032267', name: 'LAMPADA LED 12W E27 60X75X120MM 6500K', group: 'ELÉTRICA', unit: 'UN', qty: 345, min: 40, cost: 14.875, location: 'ILU-01' },
+            { id: 'item_104579_37', code: '104579', name: 'TOMADA SOB 2P+T 20A 250V AZ C/TAMP CX', group: 'ELÉTRICA', unit: 'UN', qty: 20, min: 10, cost: 75.69, location: 'ELE-02' },
+            { id: 'item_018222_38', code: '018222', name: 'FITA ISOLANTE', group: 'ELÉTRICA', unit: 'UN', qty: 53, min: 20, cost: 15.5, location: 'ELE-04' },
+            { id: 'item_107332_39', code: '107332', name: 'CONTATOR 3P 6A 220V 1NA 50/60HZ STECK', group: 'ELÉTRICA', unit: 'UN', qty: 124, min: 10, cost: 52.6, location: 'ELE-04' },
+            { id: 'item_6554_40', code: '6554', name: 'CABO ELET FLEX 2X1,5MM2 500V 70GRC PT', group: 'ELÉTRICA', unit: 'MT', qty: 300, min: 100, cost: 3.0515, location: 'CAB-01' },
+            { id: 'item_14097_41', code: '14097', name: 'FITA VEDA ROSCA 18MM X10M', group: 'HIDRÁULICA', unit: 'UN', qty: 45, min: 15, cost: 3.978, location: 'HID-01' },
+            { id: 'item_106658_42', code: '106658', name: 'SIFAO LAVAT SANF 7/8POL 60MM PLAST', group: 'HIDRÁULICA', unit: 'UN', qty: 0, min: 6, cost: 6.625, location: 'HID-02' },
+            { id: 'item_145777_43', code: '145777', name: 'GRELHA ABRE FECHA P/ RALO', group: 'HIDRÁULICA', unit: 'UN', qty: 109, min: 15, cost: 21, location: 'HID-03' },
+            { id: 'item_5898_44', code: '5898', name: 'LUVA PVC SOLD 25MM', group: 'HIDRÁULICA', unit: 'UN', qty: 107, min: 25, cost: 0.46767, location: 'PVC-02' },
+            { id: 'item_6218_45', code: '6218', name: 'TE PVC 90GR AGUA FR SOLD 25MM MR', group: 'HIDRÁULICA', unit: 'UN', qty: 90, min: 20, cost: 0.5855, location: 'PVC-04' },
+            { id: 'item_041815_223', code: '041815', name: 'CABO ELET FLEX 1X1,5 MM2 450/750V PVC PT', group: 'ELÉTRICA', unit: 'MT', qty: 3, min: 50, cost: 1.575, location: 'CAB-01' },
+            { id: 'item_151235_226', code: '151235', name: 'CABO ELET FLEX 1X6MM2 750V 70GRC VD 100M', group: 'ELÉTRICA', unit: 'MT', qty: 299, min: 50, cost: 5.355, location: 'CAB-01' },
+            { id: 'item_151234_227', code: '151234', name: 'CABO ELET FLEX 1X6MM2 750V 70GRC AZ 100M', group: 'ELÉTRICA', unit: 'MT', qty: 299, min: 50, cost: 5.355, location: 'CAB-01' }
+        ];
+
+        const app = {
+            data: { items: [], exits: [], pendingRequests: [] },
+            syncConfig: { webhookUrl: '' },
+            deviceMode: 'pc',
+            scannerStream: null,
+            scannerRafId: null,
+            _labelCode: '',
+            _pollTimer: null,
+            _memCookies: {},
+
+            init() {
+                this.loadData();
+                this.checkCookieBanner();
+                const savedTab = this.getCookie(`${COOKIE_PREFIX}active_tab`) || 'estoque';
+                const isMobileParam = this.detectMobileLaunch();
+                this.setDeviceMode(isMobileParam ? 'mobile' : (this.getCookie(`${COOKIE_PREFIX}device_mode`) || 'pc'), false);
+                this.switchTab(savedTab);
+                this.renderAll();
+                this.bindShortcuts();
+                this.checkQrLaunchParam();
+                this.flushOfflineQueue();
+                this.pullRemoteRequests(false);
+                this.startPolling();
+                if (window.lucide) lucide.createIcons();
+            },
+
+            setCookie(name, value, days = 30) {
+                this._memCookies[name] = String(value);
+                try {
+                    const maxAge = days * 86400;
+                    document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(String(value))}; max-age=${maxAge}; path=/; SameSite=Lax`;
+                } catch {}
+            },
+
+            getCookie(name) {
+                try {
+                    const target = `${encodeURIComponent(name)}=`;
+                    const part = document.cookie.split(';').map(s => s.trim()).find(s => s.startsWith(target));
+                    if (part) return decodeURIComponent(part.slice(target.length));
+                } catch {}
+                return this._memCookies[name] || '';
+            },
+
+            checkCookieBanner() {
+                const ok = this.getCookie(`${COOKIE_PREFIX}cookies_ok`) === '1' || localStorage.getItem(`${COOKIE_PREFIX}cookies_ok`) === '1';
+                document.getElementById('cookie-banner')?.classList.toggle('hidden', ok);
+            },
+
+            acceptCookies() {
+                this.setCookie(`${COOKIE_PREFIX}cookies_ok`, '1', 365);
+                try { localStorage.setItem(`${COOKIE_PREFIX}cookies_ok`, '1'); } catch {}
+                document.getElementById('cookie-banner')?.classList.add('hidden');
+            },
+
+            normalizeItem(it) {
+                return {
+                    ...it,
+                    qty: Number(it.qty ?? 0),
+                    min: Number(it.min ?? it.minQty ?? 5),
+                    cost: Number(it.cost ?? 0)
+                };
+            },
+
+            loadData() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        const rawItems = Array.isArray(parsed.items) && parsed.items.length ? parsed.items : SEED_ITEMS.slice();
+                        this.data = {
+                            items: rawItems.map(i => this.normalizeItem(i)),
+                            exits: Array.isArray(parsed.exits) ? parsed.exits : [],
+                            pendingRequests: Array.isArray(parsed.pendingRequests) ? parsed.pendingRequests : []
+                        };
+                    } else {
+                        this.data.items = SEED_ITEMS.map(i => this.normalizeItem(i));
+                    }
+                    const syncRaw = localStorage.getItem(SYNC_KEY);
+                    if (syncRaw) this.syncConfig = { ...this.syncConfig, ...JSON.parse(syncRaw) };
+                } catch {
+                    this.data.items = SEED_ITEMS.map(i => this.normalizeItem(i));
+                }
+                this.updateSyncLabel();
+            },
+
+            save() {
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data)); } catch {}
+            },
+
+            updateSyncLabel() {
+                const el = document.getElementById('sync-status-label');
+                if (!el) return;
+                el.textContent = this.syncConfig.webhookUrl
+                    ? 'Sincronizado via Webhook / Apps Script'
+                    : 'Modo local (configure Webhook/Apps Script para sincronizar)';
+            },
+
+            esc(str) {
+                return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+            },
+
+            toast(msg, isError = false) {
+                const el = document.getElementById('toast');
+                if (!el) return;
+                el.textContent = msg;
+                el.className = `no-print fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl text-xs font-bold shadow-2xl border ${isError ? 'bg-rose-950 border-rose-700 text-rose-200' : 'bg-slate-900 border-emerald-700 text-emerald-200'}`;
+                el.classList.remove('hidden');
+                clearTimeout(this._toastTimer);
+                this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+            },
+
+            switchTab(tab) {
+                this.setCookie(`${COOKIE_PREFIX}active_tab`, tab, 30);
+                ['estoque', 'saidas', 'alertas'].forEach(t => {
+                    document.getElementById(`sec-${t}`)?.classList.toggle('hidden', t !== tab || this.deviceMode === 'mobile');
+                });
+                document.querySelectorAll('.tab-btn').forEach(btn => {
+                    const active = btn.dataset.tab === tab;
+                    btn.className = `tab-btn px-4 py-2 rounded-xl text-xs font-bold transition ${active ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'}`;
+                });
+            },
+
+            extractQrCode(rawInput) {
+                const raw = String(rawInput || '').trim();
+                if (!raw) return '';
+                const keys = ['req', 'codigo', 'code', 'item', 'qr', 'artigo', 'id'];
+                try {
+                    const url = new URL(raw);
+                    for (const k of keys) {
+                        const val = url.searchParams.get(k);
+                        if (val) return val.trim();
+                    }
+                    if (url.hash) {
+                        const hash = url.hash.replace(/^#/, '');
+                        const hp = new URLSearchParams(hash.includes('=') ? hash : `req=${hash}`);
+                        for (const k of keys) {
+                            const val = hp.get(k);
+                            if (val) return val.trim();
+                        }
+                    }
+                } catch {}
+                const match = raw.match(/(?:req|codigo|code|item|qr|artigo)=([^&#\s]+)/i);
+                return match ? decodeURIComponent(match[1]).trim() : raw;
+            },
+
+            detectMobileLaunch() {
+                try {
+                    const params = new URLSearchParams(window.location.search);
+                    const hash = window.location.hash || '';
+                    const hasQrParam = ['req', 'codigo', 'code', 'item', 'qr', 'artigo'].some(k => params.has(k)) || /req=|codigo=|code=|item=|qr=/i.test(hash);
+                    const mode = (params.get('mode') || params.get('device') || '').toLowerCase();
+                    if (hasQrParam || mode === 'mobile' || mode === 'celular' || mode === 'solicitar') return true;
+                    if (mode === 'pc' || mode === 'desktop' || mode === 'almoxarifado') return false;
+                    return window.matchMedia && window.matchMedia('(max-width: 768px)').matches && hasQrParam;
+                } catch {
+                    return false;
+                }
+            },
+
+            setDeviceMode(mode, persist = true) {
+                this.deviceMode = mode === 'mobile' ? 'mobile' : 'pc';
+                if (persist) this.setCookie(`${COOKIE_PREFIX}device_mode`, this.deviceMode, 30);
+                const isMob = this.deviceMode === 'mobile';
+                document.getElementById('mode-toggle-label').textContent = isMob ? 'Modo: Celular' : 'Modo: PC';
+                document.getElementById('sec-mobile-requester')?.classList.toggle('hidden', !isMob);
+                document.getElementById('pc-nav-tabs')?.classList.toggle('hidden', isMob);
+                if (isMob) {
+                    ['estoque', 'saidas', 'alertas'].forEach(t => document.getElementById(`sec-${t}`)?.classList.add('hidden'));
+                    const dl = document.getElementById('qr-items-datalist');
+                    if (dl) dl.innerHTML = this.data.items.slice(0, 300).map(i => `<option value="${this.esc(i.code)}">${this.esc(i.name)}</option>`).join('');
+                    document.getElementById('mob-local-input').value = this.getCookie(`${COOKIE_PREFIX}last_local`) || '';
+                    document.getElementById('mob-who-input').value = this.getCookie(`${COOKIE_PREFIX}last_who`) || '';
+                    this.syncMobilePreview();
+                } else {
+                    this.switchTab(this.getCookie(`${COOKIE_PREFIX}active_tab`) || 'estoque');
+                }
+            },
+
+            toggleDeviceMode() {
+                this.setDeviceMode(this.deviceMode === 'mobile' ? 'pc' : 'mobile', true);
+            },
+
+            syncMobilePreview() {
+                const input = document.getElementById('mob-code-input');
+                const preview = document.getElementById('mob-item-preview');
+                if (!input || !preview) return;
+                const code = this.extractQrCode(input.value);
+                if (!code) { preview.textContent = 'Aguardando leitura ou código...'; return; }
+                const item = this.data.items.find(i => String(i.code).trim().toLowerCase() === code.toLowerCase());
+                preview.textContent = item
+                    ? `Item: ${item.code} — ${item.name} (Saldo: ${item.qty} ${item.unit || 'UN'})`
+                    : `Código lido: ${code} (será conferido no PC)`;
+            },
+
+            async handleMobileDirectSubmit(e) {
+                e.preventDefault();
+                const code = this.extractQrCode(document.getElementById('mob-code-input').value);
+                const qty = Number(document.getElementById('mob-qty-input').value || 0);
+                const localUso = document.getElementById('mob-local-input').value.trim();
+                const quemPegou = document.getElementById('mob-who-input').value.trim();
+                if (!code || qty <= 0 || !localUso || !quemPegou) return this.toast('Preencha todos os campos.', true);
+
+                const item = this.data.items.find(i => String(i.code).trim().toLowerCase() === code.toLowerCase());
+                this.setCookie(`${COOKIE_PREFIX}last_local`, localUso, 30);
+                this.setCookie(`${COOKIE_PREFIX}last_who`, quemPegou, 30);
+
+                const reqObj = {
+                    id: `qr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    date: new Date().toISOString(),
+                    itemId: item ? item.id : '',
+                    code: item ? item.code : code,
+                    name: item ? item.name : `Item QR ${code}`,
+                    unit: item ? (item.unit || 'UN') : 'UN',
+                    qty,
+                    localUso,
+                    quemPegou,
+                    origin: 'Celular/QR',
+                    status: 'PENDENTE',
+                    synced: false
+                };
+
+                this.data.pendingRequests.unshift(reqObj);
+                this.save();
+                await this.pushRequestRemote(reqObj);
+                this.renderAll();
+                document.getElementById('mob-qty-input').value = '1';
+                this.toast(reqObj.synced ? 'Solicitação enviada para o PC!' : 'Salva offline — será enviada ao reconectar.');
+            },
+
+            openQrRequestByCode(rawCode) {
+                const code = this.extractQrCode(rawCode);
+                const item = this.data.items.find(i => String(i.code).trim().toLowerCase() === code.toLowerCase());
+                if (!item) return this.toast(`Item ${code} não encontrado no estoque.`, true);
+                this.closeMobileScannerModal();
+                document.getElementById('qr-req-code').value = item.code;
+                document.getElementById('qr-req-code-label').textContent = `CÓDIGO ${item.code} • ${item.location || 'GERAL'}`;
+                document.getElementById('qr-req-name-label').textContent = item.name;
+                document.getElementById('qr-req-saldo-label').textContent = `Saldo atual: ${item.qty} ${item.unit || 'UN'}`;
+                document.getElementById('qr-req-qty').value = '1';
+                document.getElementById('qr-req-local').value = this.getCookie(`${COOKIE_PREFIX}last_local`) || '';
+                document.getElementById('qr-req-who').value = this.getCookie(`${COOKIE_PREFIX}last_who`) || '';
+                document.getElementById('modal-qr-request').classList.remove('hidden');
+            },
+
+            closeQrRequestModal() { document.getElementById('modal-qr-request')?.classList.add('hidden'); },
+
+            async handleQrRequestSubmit(e) {
+                e.preventDefault();
+                const code = document.getElementById('qr-req-code').value;
+                const qty = Number(document.getElementById('qr-req-qty').value || 0);
+                const localUso = document.getElementById('qr-req-local').value.trim();
+                const quemPegou = document.getElementById('qr-req-who').value.trim();
+                const item = this.data.items.find(i => i.code === code);
+                if (!item || qty <= 0) return;
+
+                this.setCookie(`${COOKIE_PREFIX}last_local`, localUso, 30);
+                this.setCookie(`${COOKIE_PREFIX}last_who`, quemPegou, 30);
+
+                const reqObj = {
+                    id: `qr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    date: new Date().toISOString(),
+                    itemId: item.id,
+                    code: item.code,
+                    name: item.name,
+                    unit: item.unit || 'UN',
+                    qty,
+                    localUso,
+                    quemPegou,
+                    origin: 'QR Modal',
+                    status: 'PENDENTE',
+                    synced: false
+                };
+
+                this.data.pendingRequests.unshift(reqObj);
+                this.save();
+                await this.pushRequestRemote(reqObj);
+                this.closeQrRequestModal();
+                this.renderAll();
+                this.toast('Requisição enviada para a Caixa de Entrada do PC.');
+            },
+
+            openQrLabelModal(code) {
+                const item = this.data.items.find(i => i.code === code);
+                if (!item) return;
+                this._labelCode = item.code;
+                const url = `${window.location.origin}${window.location.pathname}?req=${encodeURIComponent(item.code)}&mode=mobile`;
+                document.getElementById('qr-label-title').textContent = `${item.code} • ${item.name}`;
+                document.getElementById('qr-label-url').textContent = url;
+                document.getElementById('qr-label-img').src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(url)}`;
+                document.getElementById('modal-qr-label').classList.remove('hidden');
+            },
+
+            closeQrLabelModal() { document.getElementById('modal-qr-label')?.classList.add('hidden'); },
+
+            copyQrLink(code) {
+                const url = `${window.location.origin}${window.location.pathname}?req=${encodeURIComponent(code)}&mode=mobile`;
+                navigator.clipboard?.writeText(url).catch(() => {});
+                this.toast('Link do QR copiado.');
+            },
+
+            checkQrLaunchParam() {
+                const params = new URLSearchParams(window.location.search);
+                const raw = params.get('req') || params.get('codigo') || params.get('code') || params.get('item') || params.get('qr') || window.location.hash || '';
+                const code = this.extractQrCode(raw);
+                if (code && code !== '#') {
+                    this.setDeviceMode('mobile', false);
+                    const mobInput = document.getElementById('mob-code-input');
+                    if (mobInput) { mobInput.value = code; this.syncMobilePreview(); }
+                    this.openQrRequestByCode(code);
+                }
+            },
+
+            async openMobileScannerModal() {
+                document.getElementById('modal-qr-scanner').classList.remove('hidden');
+                const statusEl = document.getElementById('qr-scanner-status');
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    statusEl.textContent = 'Câmera indisponível neste navegador. Digite o código ou URL.';
+                    return;
+                }
+                try {
+                    this.scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                    const video = document.getElementById('qr-video');
+                    video.srcObject = this.scannerStream;
+                    if ('BarcodeDetector' in window) {
+                        const detector = new BarcodeDetector({ formats: ['qr_code'] });
+                        const scan = async () => {
+                            if (!this.scannerStream) return;
+                            try {
+                                const codes = await detector.detect(video);
+                                if (codes.length && codes[0].rawValue) {
+                                    const code = this.extractQrCode(codes[0].rawValue);
+                                    const mobInput = document.getElementById('mob-code-input');
+                                    if (mobInput) { mobInput.value = code; this.syncMobilePreview(); }
+                                    this.openQrRequestByCode(code);
+                                    return;
+                                }
+                            } catch {}
+                            this.scannerRafId = requestAnimationFrame(scan);
+                        };
+                        this.scannerRafId = requestAnimationFrame(scan);
+                    } else {
+                        statusEl.textContent = 'Leitor automático não suportado aqui. Digite o código/URL.';
+                    }
+                } catch {
+                    statusEl.textContent = 'Permissão de câmera negada. Use o campo manual.';
+                }
+            },
+
+            closeMobileScannerModal() {
+                cancelAnimationFrame(this.scannerRafId);
+                this.scannerRafId = null;
+                if (this.scannerStream) {
+                    this.scannerStream.getTracks().forEach(t => t.stop());
+                    this.scannerStream = null;
+                }
+                document.getElementById('modal-qr-scanner')?.classList.add('hidden');
+            },
+
+            submitManualQr() {
+                const val = document.getElementById('qr-manual-input').value;
+                const code = this.extractQrCode(val);
+                const mobInput = document.getElementById('mob-code-input');
+                if (mobInput) { mobInput.value = code; this.syncMobilePreview(); }
+                this.openQrRequestByCode(code);
+            },
+
+            openSyncModal() {
+                document.getElementById('sync-webhook-url').value = this.syncConfig.webhookUrl || '';
+                document.getElementById('modal-sync').classList.remove('hidden');
+            },
+
+            closeSyncModal() { document.getElementById('modal-sync')?.classList.add('hidden'); },
+
+            async saveSyncConfig(e) {
+                e.preventDefault();
+                this.syncConfig.webhookUrl = document.getElementById('sync-webhook-url').value.trim();
+                try { localStorage.setItem(SYNC_KEY, JSON.stringify(this.syncConfig)); } catch {}
+                this.updateSyncLabel();
+                this.closeSyncModal();
+                await this.flushOfflineQueue();
+                await this.pullRemoteRequests(true);
+                this.startPolling();
+            },
+
+            startPolling() {
+                clearInterval(this._pollTimer);
+                if (!this.syncConfig.webhookUrl) return;
+                this._pollTimer = setInterval(() => {
+                    if (this.deviceMode === 'pc') this.pullRemoteRequests(false);
+                }, 15000);
+            },
+
+            async pushRequestRemote(reqObj) {
+                if (!this.syncConfig.webhookUrl) return;
+                try {
+                    await fetch(this.syncConfig.webhookUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'create_request', request: reqObj })
+                    });
+                    reqObj.synced = true;
+                    this.save();
+                } catch {}
+            },
+
+            async flushOfflineQueue() {
+                if (!this.syncConfig.webhookUrl) return;
+                for (const r of this.data.pendingRequests) {
+                    if (!r.synced) await this.pushRequestRemote(r);
+                }
+            },
+
+            async pullRemoteRequests(showToast = false) {
+                if (!this.syncConfig.webhookUrl) return;
+                try {
+                    const url = `${this.syncConfig.webhookUrl}${this.syncConfig.webhookUrl.includes('?') ? '&' : '?'}action=list_requests`;
+                    const res = await fetch(url);
+                    const json = await res.json();
+                    const remote = Array.isArray(json.requests) ? json.requests : [];
+                    const map = new Map(this.data.pendingRequests.map(r => [r.id, r]));
+                    remote.forEach(r => {
+                        if (r && r.id && !map.has(r.id)) {
+                            map.set(r.id, { ...r, synced: true });
+                        }
+                    });
+                    this.data.pendingRequests = Array.from(map.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+                    this.save();
+                    this.renderAll();
+                    if (showToast) this.toast('Fila de requisições atualizada.');
+                } catch {
+                    if (showToast) this.toast('Não foi possível consultar o Webhook agora.', true);
+                }
+            },
+
+            approveRequest(id) {
+                const idx = this.data.pendingRequests.findIndex(r => r.id === id);
+                if (idx === -1) return;
+                const req = this.data.pendingRequests[idx];
+                const item = this.data.items.find(i => i.code === req.code);
+                if (!item) return this.toast('Item não encontrado no estoque.', true);
+                if (Number(item.qty) < Number(req.qty)) return this.toast('Saldo insuficiente para aprovar.', true);
+
+                item.qty = Number((Number(item.qty) - Number(req.qty)).toFixed(3));
+                this.data.exits.unshift({
+                    id: `ex_${Date.now()}`,
+                    date: new Date().toISOString(),
+                    code: item.code,
+                    name: item.name,
+                    unit: item.unit || 'UN',
+                    qty: Number(req.qty),
+                    localUso: req.localUso,
+                    quemPegou: req.quemPegou
+                });
+                this.data.pendingRequests.splice(idx, 1);
+                this.save();
+                this.renderAll();
+                this.toast(`Saída aprovada: -${req.qty} ${item.unit || 'UN'} de ${item.name}.`);
+            },
+
+            rejectRequest(id) {
+                this.data.pendingRequests = this.data.pendingRequests.filter(r => r.id !== id);
+                this.save();
+                this.renderAll();
+                this.toast('Requisição recusada.');
+            },
+
+            reverseExit(id) {
+                const idx = this.data.exits.findIndex(e => e.id === id);
+                if (idx === -1) return;
+                const ex = this.data.exits[idx];
+                const item = this.data.items.find(i => i.code === ex.code);
+                if (item) item.qty = Number((Number(item.qty) + Number(ex.qty)).toFixed(3));
+                this.data.exits.splice(idx, 1);
+                this.save();
+                this.renderAll();
+                this.toast('Saída estornada e saldo devolvido.');
+            },
+
+            renderSimilarNfItems() {
+                const code = (document.getElementById('nf-code')?.value || '').trim().toLowerCase();
+                const name = (document.getElementById('nf-name')?.value || '').trim().toLowerCase();
+                const box = document.getElementById('nf-similar-box');
+                const list = document.getElementById('nf-similar-list');
+                if (!box || !list) return;
+                if (code.length < 2 && name.length < 3) { box.classList.add('hidden'); return; }
+
+                const tokens = name.split(/\s+/).filter(t => t.length >= 3);
+                const matches = this.data.items.filter(it => {
+                    const c = String(it.code).toLowerCase();
+                    const n = String(it.name).toLowerCase();
+                    return (code && c.includes(code)) || tokens.some(t => n.includes(t));
+                }).slice(0, 6);
+
+                if (!matches.length) { box.classList.add('hidden'); return; }
+                list.innerHTML = matches.map(m => `
+                    <button type="button" onclick="app.applySimilarToNf('${this.esc(m.code)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-left">
+                        <span class="font-mono text-amber-300">${this.esc(m.code)}</span> • ${this.esc(m.name)} <span class="text-slate-400">(Saldo: ${m.qty})</span>
+                    </button>
+                `).join('');
+                box.classList.remove('hidden');
+            },
+
+            applySimilarToNf(code) {
+                const item = this.data.items.find(i => i.code === code);
+                if (!item) return;
+                document.getElementById('nf-code').value = item.code;
+                document.getElementById('nf-name').value = item.name;
+                document.getElementById('nf-group').value = item.group || 'GERAL';
+                document.getElementById('nf-location').value = item.location || 'A1';
+                document.getElementById('nf-unit').value = item.unit || 'UN';
+                document.getElementById('nf-cost').value = item.cost || 0;
+                this.renderSimilarNfItems();
+            },
+
+            handleNfSubmit(e) {
+                e.preventDefault();
+                const code = document.getElementById('nf-code').value.trim();
+                const name = document.getElementById('nf-name').value.trim();
+                const group = document.getElementById('nf-group').value.trim() || 'GERAL';
+                const location = document.getElementById('nf-location').value.trim() || 'A1';
+                const unit = document.getElementById('nf-unit').value.trim() || 'UN';
+                const qty = Number(document.getElementById('nf-qty').value || 0);
+                const cost = Number(document.getElementById('nf-cost').value || 0);
+                if (!code || !name || qty <= 0) return;
+
+                const existing = this.data.items.find(i => i.code.toLowerCase() === code.toLowerCase());
+                if (existing) {
+                    existing.qty = Number((Number(existing.qty) + qty).toFixed(3));
+                    if (cost > 0) existing.cost = cost;
+                } else {
+                    this.data.items.unshift({ id: String(Date.now()), code, name, group, location, unit, qty, min: 5, cost });
+                }
+                this.save();
+                this.renderAll();
+                e.target.reset();
+                document.getElementById('nf-group').value = 'GERAL';
+                document.getElementById('nf-location').value = 'A1';
+                document.getElementById('nf-unit').value = 'UN';
+                document.getElementById('nf-similar-box').classList.add('hidden');
+                this.toast('NF lançada no estoque.');
+            },
+
+            openNewItemModal() { document.getElementById('modal-new-item').classList.remove('hidden'); },
+            closeNewItemModal() { document.getElementById('modal-new-item')?.classList.add('hidden'); },
+
+            handleNewItemSubmit(e) {
+                e.preventDefault();
+                const code = document.getElementById('new-code').value.trim();
+                const name = document.getElementById('new-name').value.trim();
+                this.data.items.unshift({
+                    id: String(Date.now()),
+                    code,
+                    name,
+                    unit: document.getElementById('new-unit').value.trim() || 'UN',
+                    group: document.getElementById('new-group').value.trim() || 'GERAL',
+                    location: document.getElementById('new-location').value.trim() || 'A1',
+                    min: Number(document.getElementById('new-min').value || 5),
+                    qty: Number(document.getElementById('new-qty').value || 0),
+                    cost: Number(document.getElementById('new-cost').value || 0)
+                });
+                this.save();
+                this.closeNewItemModal();
+                this.renderAll();
+                e.target.reset();
+                this.toast('Item cadastrado.');
+            },
+
+            renderAll() {
+                const alerts = this.data.items.filter(i => Number(i.qty) <= Number(i.min || 0));
+                const totalVal = this.data.items.reduce((s, i) => s + Number(i.qty || 0) * Number(i.cost || 0), 0);
+                document.getElementById('kpi-items').textContent = this.data.items.length;
+                document.getElementById('kpi-alerts').textContent = alerts.length;
+                document.getElementById('kpi-pending').textContent = this.data.pendingRequests.length;
+                document.getElementById('kpi-value').textContent = totalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+                document.getElementById('pending-badge').textContent = this.data.pendingRequests.length;
+
+                this.renderStockTable();
+                this.renderPendingRequests();
+                this.renderExitsTable();
+                this.renderAlertsAndRanking(alerts);
+            },
+
+            renderStockTable() {
+                const q = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+                const list = this.data.items.filter(i => !q || [i.code, i.name, i.group, i.location].some(v => String(v || '').toLowerCase().includes(q)));
+                document.getElementById('stock-tbody').innerHTML = list.map(it => {
+                    const low = Number(it.qty) <= Number(it.min || 0);
+                    return `
+                        <tr>
+                            <td class="py-3 px-4 font-mono text-amber-300">${this.esc(it.code)}</td>
+                            <td class="py-3 px-4"><div class="font-bold">${this.esc(it.name)}</div><div class="text-[11px] text-slate-400">${this.esc(it.group || '')}</div></td>
+                            <td class="py-3 px-4 font-mono text-slate-300">${this.esc(it.location || '-')}</td>
+                            <td class="py-3 px-4 font-mono ${low ? 'text-rose-400 font-bold' : 'text-emerald-400'}">${it.qty} ${this.esc(it.unit || 'UN')}</td>
+                            <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                                <button type="button" onclick="app.openQrRequestByCode('${this.esc(it.code)}')" class="px-2.5 py-1 rounded-lg font-bold bg-amber-500/15 text-amber-300 hover:bg-amber-500/25">QR / Pedir</button>
+                                <button type="button" onclick="app.openQrLabelModal('${this.esc(it.code)}')" class="px-2.5 py-1 rounded-lg font-bold bg-slate-800 hover:bg-slate-700">Etiqueta QR</button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-400">Nenhum item encontrado.</td></tr>';
+            },
+
+            renderPendingRequests() {
+                const el = document.getElementById('pending-requests-list');
+                if (!el) return;
+                if (!this.data.pendingRequests.length) {
+                    el.innerHTML = '<p class="text-xs text-slate-400">Nenhuma requisição pendente no momento.</p>';
+                    return;
+                }
+                el.innerHTML = this.data.pendingRequests.map(r => `
+                    <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div>
+                            <p class="font-bold"><span class="font-mono text-amber-300">${this.esc(r.code)}</span> • ${this.esc(r.name)} <span class="text-emerald-400 font-mono">(${r.qty} ${this.esc(r.unit || 'UN')})</span></p>
+                            <p class="text-slate-400">Local: ${this.esc(r.localUso)} • Quem pegou: ${this.esc(r.quemPegou)} • ${r.synced ? 'Sincronizado' : 'Local/Offline'}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="app.approveRequest('${this.esc(r.id)}')" class="px-3 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950">Aprovar / Dar baixa</button>
+                            <button type="button" onclick="app.rejectRequest('${this.esc(r.id)}')" class="px-3 py-1.5 rounded-lg font-bold bg-rose-500/20 text-rose-300">Recusar</button>
+                        </div>
+                    </div>
+                `).join('');
+            },
+
+            renderExitsTable() {
+                document.getElementById('exits-tbody').innerHTML = this.data.exits.map(ex => `
+                    <tr>
+                        <td class="py-3 px-4 font-mono text-slate-400">${new Date(ex.date).toLocaleString('pt-BR')}</td>
+                        <td class="py-3 px-4 font-mono text-amber-300">${this.esc(ex.code)}</td>
+                        <td class="py-3 px-4">${this.esc(ex.name)}</td>
+                        <td class="py-3 px-4 font-mono text-rose-400">-${ex.qty} ${this.esc(ex.unit || 'UN')}</td>
+                        <td class="py-3 px-4 text-slate-300">${this.esc(ex.localUso || ex.os || '')} • ${this.esc(ex.quemPegou || ex.requester || '')}</td>
+                        <td class="py-3 px-4 text-right"><button type="button" onclick="app.reverseExit('${this.esc(ex.id)}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700">Estornar</button></td>
+                    </tr>
+                `).join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400">Nenhuma saída efetivada.</td></tr>';
+            },
+
+            renderAlertsAndRanking(alerts) {
+                document.getElementById('alerts-list').innerHTML = alerts.map(it => {
+                    const sug = Math.max(1, Number(it.min || 5) * 2 - Number(it.qty || 0));
+                    return `<div class="py-2.5 flex items-center justify-between gap-2"><div><span class="font-mono text-amber-300">${this.esc(it.code)}</span> • ${this.esc(it.name)}</div><div class="font-mono text-rose-400">Saldo ${it.qty} / Mín ${it.min} • Sugestão: +${sug}</div></div>`;
+                }).join('') || '<p class="py-3 text-slate-400">Nenhum item em alerta.</p>';
+
+                const rankMap = new Map();
+                this.data.exits.forEach(ex => {
+                    const prev = rankMap.get(ex.code) || { code: ex.code, name: ex.name, qty: 0 };
+                    prev.qty += Number(ex.qty || 0);
+                    rankMap.set(ex.code, prev);
+                });
+                const rank = Array.from(rankMap.values()).sort((a, b) => b.qty - a.qty);
+                document.getElementById('ranking-list').innerHTML = rank.map((r, i) => `
+                    <div class="py-2.5 flex items-center justify-between gap-2"><div><span class="font-mono text-slate-400">#${i + 1}</span> <span class="font-mono text-amber-300">${this.esc(r.code)}</span> • ${this.esc(r.name)}</div><div class="font-mono text-emerald-400">${r.qty} saídas</div></div>
+                `).join('') || '<p class="py-3 text-slate-400">Sem saídas suficientes para ranking.</p>';
+            },
+
+            copyShoppingList() {
+                const alerts = this.data.items.filter(i => Number(i.qty) <= Number(i.min || 0));
+                const txt = alerts.map(i => `${i.code} - ${i.name} | Saldo: ${i.qty} | Mín: ${i.min}`).join('\n');
+                navigator.clipboard?.writeText(txt || 'Sem itens em alerta.').catch(() => {});
+                this.toast('Lista de compras copiada.');
+            },
+
+            saveShoppingPdf() { this.switchTab('alertas'); window.print(); },
+            saveSaidasPdf() { this.switchTab('saidas'); window.print(); },
+            saveRankingPdf() { this.switchTab('alertas'); window.print(); },
+
+            bindShortcuts() {
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        this.closeQrRequestModal();
+                        this.closeQrLabelModal();
+                        this.closeMobileScannerModal();
+                        this.closeSyncModal();
+                        this.closeNewItemModal();
+                    }
+                });
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => app.init());
+    </script>
+</body>
+</html>
